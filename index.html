@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <!-- Fonts and code from other people, with their licences, are listed in licenses.txt -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src https://buttondown.com data: blob:; form-action https://buttondown.com; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src data: blob:; form-action https://buttondown.com https://*.buttondown.com; base-uri 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://saintmonika.github.io/newsletter/">
-<meta property="og:image" content="https://saintmonika.github.io/newsletter/preview.jpg">
+<meta property="og:url" content="https://tonnelle.studio/">
+<meta property="og:image" content="https://tonnelle.studio/preview.jpg">
 <meta property="og:image:alt" content="A black stone clock with brass hands">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23171717'/%3E%3Cpath d='M16 5v12h8' fill='none' stroke='%23d8b678' stroke-width='3'/%3E%3C/svg%3E">
@@ -257,7 +257,8 @@ a:focus-visible,button:focus-visible{outline:2px solid #d8b678!important;outline
   <div id="home"><div class="piece">
     <h1 class="name">Stuff by Isabella</h1>
     <p class="sub">At the end of every month I send the useful things I found out that most people don't tell you.</p>
-    <form id="f" novalidate>
+    <form id="f" action="https://buttondown.com/api/emails/embed-subscribe/IsabellaDoan" method="post" target="_blank" rel="noopener" novalidate>
+      <input type="hidden" name="embed" value="1">
       <div class="row">
         <div class="well" id="well" data-tip="type">
           <input id="email" type="text" name="email" autocomplete="email" inputmode="email"
@@ -265,7 +266,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #d8b678!important;outline
                  maxlength="254" aria-label="Your email" aria-describedby="msg" placeholder="your email">
           <div class="type" id="type" aria-hidden="true"></div>
         </div>
-        <button class="go" id="go" type="submit" data-tip="subscribe">subscribe</button>
+        <button class="go" id="go" type="submit">subscribe</button>
       </div>
       <p class="msg" id="msg" aria-live="polite"></p>
     </form>
@@ -4705,7 +4706,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const valid = v => v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 
-let prev = '', done = false, busy = false;
+let prev = '', done = false;
 const caret = document.createElement('i');
 caret.className = 'caret';
 
@@ -4731,7 +4732,7 @@ function nextLine(){
   return `The next letter goes out at the end of ${MONTHS[(now.getMonth() + (sent ? 1 : 0)) % 12]}.`;
 }
 const idleLine = nextLine;
-function showIdle(){ msg.textContent = idleLine(); msg.className = 'msg idle'; delete msg.dataset.err; }
+function showIdle(){ msg.textContent = idleLine(); msg.className = 'msg idle'; delete msg.dataset.err; delete msg.dataset.sent; }
 function showMsg(text, isErr){ msg.textContent = text; msg.className = 'msg'; if (isErr) msg.dataset.err = '1'; else delete msg.dataset.err; }
 
 /* ---- fit long addresses inside the well ---- */
@@ -4780,7 +4781,7 @@ function onInput(){
   let q = 0; while (q < v.length-p && q < prev.length-p && v[v.length-1-q] === prev[prev.length-1-q]) q++;
   build(p, v.length - q);
   prev = v;
-  if (msg.dataset.err) showIdle();
+  if (msg.dataset.err || msg.dataset.sent){ showIdle(); place(); }
 }
 inp.addEventListener('input', onInput);
 inp.addEventListener('change', onInput);           // some autofill paths only fire change
@@ -4792,54 +4793,21 @@ addEventListener('resize', () => { fit(); later(); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fit(); later(); });
 
 /* ---- send ---- */
-async function send(email){
-  if (!C.endpoint) return 'preview';
-  const body = new URLSearchParams(Object.assign({}, C.extraFields, {[C.emailField]: email}));
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 12000);
-  try {
-    // no-cors: the request reaches the newsletter service, but the browser hides its reply.
-    await fetch(C.endpoint, {method:'POST', mode:'no-cors', body, signal:ctl.signal});
-    return 'sent';
-  } catch (_) {
-    return 'failed';
-  } finally { clearTimeout(timer); }
-}
-
-function lock(on){
-  done = on;
-  inp.readOnly = on;
-  type.classList.toggle('set', on);
-  go.classList.toggle('gone', on);
-  go.disabled = on;
-  well.style.cursor = inp.style.cursor = on ? 'default' : '';
-  if (on){ well.removeAttribute('data-tip'); tip.style.opacity = 0; caret.remove(); }
-  else well.setAttribute('data-tip','type');
-}
-
-form.addEventListener('submit', async e => {
-  e.preventDefault();
-  if (done || busy) return;
+/* Buttondown answers on its own page (it may ask for a human check, or say the
+   address is already on the list), so the form opens that page in a new tab. */
+form.addEventListener('submit', e => {
   const v = inp.value.trim();
   if (!valid(v)){
+    e.preventDefault();
     showMsg(v ? "that doesn't look like an email yet" : 'type your email first', true);
     inp.focus();
     return;
   }
-  busy = true;
   if (inp.value !== v){ inp.value = v; prev = v; build(); }
-  lock(true);
-  inp.blur();
   well.classList.remove('thud'); void well.offsetWidth; well.classList.add('thud');
-  const state = await send(v);
-  busy = false;
-  if (state === 'failed'){
-    lock(false);
-    build();
-    showMsg("that didn't go through. try again in a moment", true);
-    return;
-  }
-  showMsg('Check your inbox to confirm. ' + nextLine(), false);
+  showMsg('Finish signing up on the page that just opened. ' + nextLine(), false);
+  msg.dataset.sent = '1'; tip.style.opacity = 0;
+  place();
 });
 
 /* ---- cursor label: says what a click does ---- */
